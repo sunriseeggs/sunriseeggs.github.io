@@ -92,6 +92,7 @@ nav button[aria-current=true]{color:var(--green);background:var(--goldbg)}
 .giftcard{border:2px solid var(--gold)}
 .giftpill{display:inline-block;margin:4px 0;background:var(--gold);color:#1f2a1a;font-weight:800;font-size:13px;border-radius:99px;padding:3px 10px}
 .carton{background:var(--goldbg);border-radius:14px;padding:12px 14px;margin:6px 0 16px;text-align:left;font-size:16px}
+.drow{padding:10px 0;border-top:1px solid var(--line,rgba(0,0,0,.08))}.drow:first-child{border-top:0}.dtop{display:flex;justify-content:space-between;align-items:center;gap:8px}.dbot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}.dbtn{display:flex;gap:6px;margin-left:auto}
 .party{position:fixed;inset:0;z-index:20;background:rgba(23,33,26,.55);display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden}
 .party i{position:absolute;top:-20px;width:10px;height:14px;border-radius:2px;animation:fall linear forwards}
 @keyframes fall{to{top:110%;transform:translateX(40px) rotate(720deg)}}
@@ -257,7 +258,7 @@ function render(){
   const tabs=me==='admin'?[['orders','Orders','list'],['pay','Payments','cash'],['money','Summary','chart'],['stock','Days','box'],['cust','Customers','ppl']]:[['home','Home','home'],['order','Order','order'],['acct','My account','acct'],['idea','Ideas','idea']];
   nav.hidden=false;
   nav.innerHTML=tabs.map(([k,l,i])=>`<button data-go="${k}" aria-current="${view===k||((view==='pay2'||view==='inv')&&k==='acct')||(view==='rec'&&k==='pay')||(view==='exp'&&k==='money')||((view==='neword'||view==='edord')&&k==='orders')||((view==='review'||view==='done')&&k==='order')}">${icon(i)}${l}</button>`).join('');
-  const V={home,order,review,acctV,idea,pay2,done,inv,rec,orders,pay:payA,stock,cust,money:moneyV,exp:expV,neword:newOrdV,edord:edOrdV};
+  const V={home,order,review,acctV,idea,pay2,done,inv,rec,orders,pay:payA,stock,cust,money:moneyV,exp:expV,neword:newOrdV,edord:edOrdV,invprev:invPrevV};
   $('#main').innerHTML=(V[view==='acct'?'acctV':view]||home)();
   window.scrollTo(0,0);
   if(view==='home'&&me!=='admin'&&!counted){counted=true;countUp()}
@@ -454,6 +455,31 @@ function pay2(){
 }
 
 /* ---------- invoice ---------- */
+function invTodo(im){
+  const sent=(S.invoices||[]).filter(i=>i.month===im);
+  return S.customers.filter(c=>plan(c)==='monthly'&&!sent.some(i=>i.cid===c.id)&&(acct(c.id).balance>0||S.orders.some(o=>o.cid===c.id&&o.status==='delivered'&&o.deliver.startsWith(im))));
+}
+function invPrevV(){
+  const im=draft.im,todo=invTodo(im);
+  if(!draft.invpick)draft.invpick=Object.fromEntries(todo.map(c=>[c.id,acct(c.id).balance>0]));
+  const n=todo.filter(c=>draft.invpick[c.id]).length;
+  return `<button class="s mini" data-go="pay" style="margin-bottom:12px">\u2190 Back</button>
+  <h2 style="font-size:26px;margin-bottom:6px">Check ${monthName(im).split(' ')[0]} invoices</h2>
+  <p class="mute" style="margin:0 0 12px">Only ticked customers get an invoice. Tap Preview to see exactly what they\u2019ll see. Anyone who pays cash each time should be switched to <b>pay as you go</b> in Customers; they never get invoices.</p>
+  <div class="card"><div class="list">${todo.map(c=>{const b=acct(c.id).balance;return `<div><label style="display:flex;gap:10px;align-items:center;flex:1"><input type="checkbox" data-ipick="${c.id}" ${draft.invpick[c.id]?'checked':''} style="width:22px;height:22px"><span><b>${esc(c.name)}</b><div class="mute">${b>0?money(b)+' owing':'Paid up ($0 owing)'}</div></span></label><button class="s mini" data-ipv="${c.id}">Preview</button></div>`}).join('')}</div></div>
+  <button class="p w" data-a="sendinv2" ${n?'':'disabled'}>Send ${n} invoice${n===1?'':'s'}</button>
+  <button class="s w" style="margin-top:8px" data-go="cust">Change who is pay as you go</button>`;
+}
+function invPreview(cid){
+  const c=S.customers.find(x=>x.id===cid);if(!c)return;
+  const t=today(),im=draft.im,due=t>monthEnd(im)?t:monthEnd(im);
+  const fake={id:'__preview',cid,month:im,issued:t,due,no:'SE-'+t.slice(0,4)+'-'+t.slice(5,7)+t.slice(8,10)+'-'+c.name.split(' ').map(w=>w[0]).join('').toUpperCase(),seen:'no'};
+  S.invoices.push(fake);const keep=draft.inv;draft.inv='__preview';let html='';try{html=inv()}finally{S.invoices.pop();draft.inv=keep}
+  const ov=document.createElement('div');ov.className='party';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Invoice preview');
+  ov.innerHTML=`<div class="pcard" style="text-align:left;max-height:90vh;overflow:auto;padding:14px"><p class="lab" style="margin:0 0 8px">Preview: what ${esc(c.name.split(' ')[0])} will see</p>${html}<button class="p w" data-a="unparty" style="margin-top:10px">Close preview</button></div>`;
+  ov.querySelectorAll('[data-go],[data-a]:not([data-a=unparty])').forEach(b=>b.disabled=true);
+  document.body.append(ov);
+}
 function inv(){
   const i=(S.invoices||[]).find(x=>x.id===draft.inv);if(!i)return home();
   const c=S.customers.find(x=>x.id===i.cid),v=invData(i);
@@ -493,6 +519,30 @@ function idea(){
 
 /* ---------- manager ---------- */
 const cn=id=>S.customers.find(c=>c.id===id)?.name||'Someone';
+/* Paid status for each delivery: a customer's payments pay off their oldest deliveries first. */
+function paidMap(){
+  const m={};
+  S.customers.forEach(c=>{
+    let credit=S.payments.filter(p=>p.cid===c.id&&p.status==='received'&&p.method!=='Tip').reduce((s,p)=>s+p.amount,0)-Math.max(0,+c.opening||0)+Math.max(0,-(+c.opening||0));
+    S.orders.filter(o=>o.cid===c.id&&o.status==='delivered'&&!o.free).sort((a,b)=>a.deliver.localeCompare(b.deliver)||String(a.id).localeCompare(String(b.id))).forEach(o=>{
+      const amt=o.dozens*PRICE,pay=Math.max(0,Math.min(amt,credit));credit-=pay;
+      m[o.id]={amt,paid:Math.round(pay*100)/100,left:Math.round((amt-pay)*100)/100};
+    });
+  });
+  return m;
+}
+function deliveredMonth(){
+  const cur=today().slice(0,7);if(!draft.dm)draft.dm=cur;const mo=draft.dm;
+  const pm=paidMap();
+  const list=S.orders.filter(o=>o.status==='delivered'&&o.deliver.startsWith(mo)).sort((a,b)=>b.deliver.localeCompare(a.deliver));
+  const tot=list.filter(o=>!o.free).reduce((s,o)=>s+o.dozens*PRICE,0),paid=list.reduce((s,o)=>s+((pm[o.id]||{}).paid||0),0),owe=tot-paid;
+  const pill=o=>{if(o.free)return '<span class="pill ok">Gift</span>';const x=pm[o.id]||{left:0};return x.left<=0?'<span class="pill ok">Paid</span>':x.paid>0?`<span class="pill warn">${money(x.left)} left</span>`:'<span class="pill warn">Owing</span>'};
+  const prevM=ymd(addDays(parse(mo+'-01'),-1)).slice(0,7),nextM=ymd(addDays(parse(monthEnd(mo)),1)).slice(0,7);
+  return `<div class="card"><div class="row" style="margin-bottom:8px"><button class="s mini" data-dm="${prevM}" aria-label="Previous month">\u2039</button><h3 style="font-size:19px;margin:0;flex:1;text-align:center">Delivered in ${monthName(mo).split(' ')[0]}</h3><button class="s mini" data-dm="${nextM}" ${mo>=cur?'disabled':''} aria-label="Next month">\u203a</button></div>
+  <div class="grid3" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;text-align:center"><div><div class="lab">Delivered</div><b>${money(tot)}</b><div class="mute" style="font-size:13px">${list.reduce((s,o)=>s+o.dozens,0)} dozen</div></div><div><div class="lab">Paid</div><b>${money(paid)}</b></div><div><div class="lab">Still owing</div><b>${money(owe)}</b></div></div>
+  <div class="dlist">${list.map(o=>{const x=pm[o.id]||{left:0};return `<div class="drow"><div class="dtop"><b>${esc(cn(o.cid))}</b>${pill(o)}</div><div class="dbot"><span class="mute">${nice(o.deliver)} \u00b7 ${o.dozens} dz \u00b7 ${o.free?'Free':money(o.dozens*PRICE)}</span><span class="dbtn">${!o.free&&x.left>0?`<button class="p mini" data-rc="${o.cid}">Record payment</button>`:''}<button class="s mini" data-edord="${o.id}">Edit</button></span></div></div>`}).join('')||'<div class="mute">No deliveries this month.</div>'}</div>
+  <p class="mute" style="margin:10px 0 0">Payments mark a customer\u2019s oldest deliveries paid first. Tap <b>Record payment</b> when someone pays.</p></div>`;
+}
 function orders(){
   const dk=o=>o.deliver==='asap'?'0':o.deliver;const open=S.orders.filter(o=>o.status==='ordered').sort((a,b)=>dk(a).localeCompare(dk(b)));
   const recent=S.orders.filter(o=>o.status==='delivered').sort((a,b)=>b.deliver.localeCompare(a.deliver)).slice(0,8);
@@ -501,7 +551,7 @@ function orders(){
   <div class="grid2"><div class="card"><div class="lab">To deliver</div><div class="big">${open.reduce((s,o)=>s+o.dozens,0)} dz</div></div><div class="card"><div class="lab">Avg per week (4 wk)</div><div class="big">${wk.toFixed(1)} dz</div></div></div>
   ${(S.gifts||[]).filter(g=>g.status==='claimed').map(g=>`<div class="card flash row giftcard"><div><b>\ud83c\udf81 ${esc(cn(g.cid))} hit 240 points!</b><div class="mute">${nice(g.date)} \u00b7 bring a surprise gift with their next order</div></div><button class="p mini" data-gift="${g.id}">Given</button></div>`).join('')}
   <div class="card"><div class="list">${open.map(o=>`<div><div><b>${esc(cn(o.cid))}</b><div class="mute">${o.dozens} dozen${o.free?' (free, points)':''} · ${o.deliver==='asap'?'ASAP':'by '+nice(o.deliver)}</div>${o.note?`<div class="mute">\u201c${esc(o.note)}\u201d</div>`:''}${(S.gifts||[]).some(g=>g.cid===o.cid&&g.status==='claimed')?'<div class="giftpill">\ud83c\udf81 Bring their surprise gift</div>':''}${o.ack?'<div class="mute">\u2713 Customer told you\u2019ve got it</div>':'<span class="pill warn">New</span>'}</div><div class="obtn">${o.ack?`<button class="s mini" data-deliv="${o.id}">Delivered</button>`:`<button class="p mini" data-ack="${o.id}">Got it</button>`}<button class="s mini" data-edord="${o.id}">Edit</button></div></div>`).join('')||'<div class="mute">No open orders. Nice work!</div>'}</div><p class="mute" style="margin:6px 0 0">Tap <b>Got it</b> on new orders. The customer sees \u201cReceived by Jasper\u201d on their app.</p></div>
-  <div class="card"><h3 style="font-size:19px;margin-bottom:6px">Recently delivered</h3><div class="list">${recent.map(o=>`<div><span>${esc(cn(o.cid))} · ${o.dozens} dz</span><span class="mute" style="margin-left:auto">${nice(o.deliver)}</span><button class="s mini" data-edord="${o.id}">Edit</button></div>`).join('')}</div></div>
+  ${deliveredMonth()}
   ${S.suggestions.length?`<div class="card"><h3 style="font-size:19px;margin-bottom:6px">Suggestions</h3><div class="list">${S.suggestions.slice().reverse().map(s=>`<div><div><b>${esc(cn(s.cid))}</b><div>${esc(s.text)}</div></div><span class="mute">${nice(s.date)}</span></div>`).join('')}</div></div>`:''}`;
 }
 function dateIn(id,val){return `<input type="date" id="${id}" value="${esc(val)}">`}
@@ -547,7 +597,7 @@ function payA(){
   return `<h2 style="font-size:26px;margin-bottom:14px">Payments</h2>
   <div class="card"><h3 style="font-size:19px;margin-bottom:6px">${monthName(im).split(' ')[0]} invoices</h3>
   <p class="mute" style="margin:0 0 10px">For monthly customers. They appear in each customer\u2019s app with a \u201cyour invoice is ready\u201d message.</p>
-  ${todo.length?`<button class="p w" data-a="sendinv" data-m="${im}">Send ${todo.length} invoice${todo.length>1?'s':''}: ${todo.map(c=>esc(c.name.split(' ')[0])).join(', ')}</button>`:'<p class="mute" style="margin:0">All monthly customers have been sent this month\u2019s invoice.</p>'}
+  ${todo.length?`<button class="p w" data-a="invprev" data-m="${im}">Review ${todo.length} invoice${todo.length>1?'s':''} before sending</button><p class="mute" style="margin:8px 0 0">Nothing is sent until you tap Send on the next screen.</p>`:'<p class="mute" style="margin:0">All monthly customers have been sent this month\u2019s invoice.</p>'}
   ${sent.length?`<div class="list" style="margin-top:8px">${sent.map(i=>`<div><span>${esc(cn(i.cid))}</span><span class="mute">${esc(i.no)} \u00b7 ${invData(i).due>0?money(invData(i).due)+' due':'paid'}</span></div>`).join('')}</div>`:''}</div>
   <div class="card"><h3 style="font-size:19px;margin-bottom:8px">Record a payment</h3><div class="row"><select id="rcpick" aria-label="Customer"><option value="">Choose a customer\u2026</option>${S.customers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button class="p mini" data-a="rcgo">Next</button></div>
   <p class="mute" style="margin:8px 0 0">For anyone, even if they don\u2019t owe anything yet (paying ahead).</p></div>
@@ -674,12 +724,15 @@ function call(action,args,quiet){
 const act=(action,args,after)=>call(action,args).then(r=>{if(r.ok){if(r.msg)toast(r.msg);after&&after(r)}render();return r});
 
 /* ---------- events ---------- */
+document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.ipick;if(id&&draft.invpick){draft.invpick[id]=e.target.checked;const y=scrollY;render();scrollTo(0,y)}});
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,input[data-a],a[data-a]');if(!b||b.disabled)return;
   const d=b.dataset;
   if(d.k!==undefined)return key(d.k);
   if(d.go){if(view==='order')draft.note=$('#note')?.value||draft.note;if(d.go==='order'&&view!=='review')draft.again=false;view=d.go;return render()}
   if(d.day){draft.note=$('#note')?.value||'';const was=draft.day;draft.day=d.day;const y=scrollY;render();scrollTo(0,y);if(d.day==='asap'&&was!=='asap'){const n=$('#notecard');n?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});setTimeout(()=>$('#note')?.focus({preventScroll:true}),350)}return}
+  if(d.ipv)return invPreview(d.ipv);
+  if(d.dm){draft.dm=d.dm;const y=scrollY;render();scrollTo(0,y);return}
   if(d.copy){try{await navigator.clipboard.writeText(d.copy);toast('Copied')}catch(err){showText(d.copy,'Copy this')}return}
   if(d.link!==undefined){if(!d.link)return toast('Open the app once from its link so links can be made.');try{await navigator.clipboard.writeText(d.link);toast('Link copied. Paste it in a text.')}catch(err){showText(d.link,'Their personal link')}return}
   if(d.deliv)return act('deliver',{id:d.deliv},r=>setTimeout(()=>payPrompt(r.delivered),50));
@@ -694,7 +747,7 @@ document.addEventListener('click',async e=>{
   if(d.ecat){draft.ecat=d.ecat;const keep=[$('#eamt')?.value,$('#even')?.value,$('#enote')?.value];render();[$('#eamt').value,$('#even').value,$('#enote').value]=keep;return}
   if(d.delexp){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again';return}return act('delexp',{id:d.delexp})}
   if(d.inv){draft.inv=d.inv;const i=S.invoices.find(x=>x.id===d.inv);if(i&&me!=='admin'&&!i.seen){i.seen=true;call('seen',{invoices:[i.id]},true)}view='inv';return render()}
-  if(d.rc){draft.rc=d.rc;view='rec';return render()}
+  if(d.rc){draft.rc=d.rc;draft.recBack=view==='orders'?'orders':'pay';view='rec';return render()}
   const a=d.a;if(!a)return;
   if(a==='out'){try{localStorage.removeItem(KEY+'-auth-'+(AUTH.m?'m':AUTH.c));localStorage.removeItem(KEY+'-who')}catch(err){}if(osReady)osReady.then(OS=>{try{OS&&OS.logout()}catch(e){}});AUTH.pin='';me=null;pinBuf='';return render()}
   if(a==='reorder'){const l=acct(me).last;draft.dozens=Math.min(l?.dozens||2,MAXDZ);draft.free=false;draft.note='';draft.day=null;draft.again=true;view='order';return render()}
@@ -711,8 +764,9 @@ document.addEventListener('click',async e=>{
   if(a==='sug'){const t=$('#sug').value.trim();if(!t)return toast('Type your idea first');return act('suggest',{text:t})}
   if(a==='sminus'||a==='splus')return act('stock',{delta:a==='splus'?1:-1});
   if(a==='addc'){const n=$('#nn').value.trim();if(!n)return toast('Add a name');return act('addc',{name:n,plan:$('#nplan').value})}
-  if(a==='rcash'||a==='retr'){const tot=Math.round((parseFloat($('#ramt').value)||0)*100)/100,tp=Math.round((parseFloat($('#rtip').value)||0)*100)/100;if(!(tot>0))return toast('Enter the total received');if(tp>tot)return toast('The tip can\u2019t be more than the total received');return act('pay',{cid:draft.rc,amount:Math.round((tot-tp)*100)/100,tip:tp,method:a==='rcash'?'Cash':'E-transfer'},r=>{view=r.hit?'orders':'pay'})}
-  if(a==='sendinv')return act('sendinv',{month:d.m});
+  if(a==='rcash'||a==='retr'){const tot=Math.round((parseFloat($('#ramt').value)||0)*100)/100,tp=Math.round((parseFloat($('#rtip').value)||0)*100)/100;if(!(tot>0))return toast('Enter the total received');if(tp>tot)return toast('The tip can\u2019t be more than the total received');return act('pay',{cid:draft.rc,amount:Math.round((tot-tp)*100)/100,tip:tp,method:a==='rcash'?'Cash':'E-transfer'},r=>{view=r.hit?'orders':(draft.recBack||'pay');draft.recBack=null})}
+  if(a==='invprev'){draft.im=d.m;draft.invpick=null;view='invprev';return render()}
+  if(a==='sendinv2'){const cids=Object.keys(draft.invpick||{}).filter(k=>draft.invpick[k]);if(!cids.length)return;return act('sendinv',{month:draft.im,cids},()=>{draft.invpick=null;view='pay'})}
   if(a==='newordr'){view='neword';return render()}
   if(a==='saveordr'){const cid=$('#mocust').value,dz=parseInt($('#mdz').value,10),w=$('#mwhen').value;
     if(!cid)return toast('Choose a customer');if(cid==='new'&&!$('#mname').value.trim())return toast('Add the new customer\u2019s name');if(!(dz>0))return toast('Enter the dozens');
