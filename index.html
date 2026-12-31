@@ -733,7 +733,8 @@ function boot(p){
   p=p||{};
   let who='';try{who=localStorage.getItem(KEY+'-who')||''}catch(e){}
   if(!p.m&&!p.u&&!p.c&&who){if(who==='m')p.m=1;else p.u=who}
-  if(p.m)AUTH.m=1;else if(p.u||p.c)AUTH.c=String(p.u||p.c);
+  if(!p.u&&p.m&&/u=/.test(p.m))p.u=String(p.m).split('u=')[1];  // tolerate a link like ?m=1?u=TOKEN
+  if(p.u||p.c){AUTH.c=String(p.u||p.c);delete p.m}else if(p.m)AUTH.m=1;
   try{if(AUTH.m||AUTH.c)localStorage.setItem(KEY+'-who',AUTH.m?'m':AUTH.c)}catch(e){}
   if(p.m||p.u||p.c){try{history.replaceState(null,'',location.pathname)}catch(e){}}
   personal=!!AUTH.c;
