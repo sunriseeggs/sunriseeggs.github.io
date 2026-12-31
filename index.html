@@ -365,7 +365,7 @@ function home(){
   const open=a.os.filter(o=>o.status==='ordered').sort((x,y)=>(x.deliver==='asap'?'0':x.deliver).localeCompare(y.deliver==='asap'?'0':y.deliver));
   const remind=!open.length&&a.last&&ago(a.last.placed)>=14;
   const gift=(S.gifts||[]).find(g=>g.cid===me&&g.status==='claimed');
-  const newInv=(S.invoices||[]).filter(i=>i.cid===me&&!i.seen).sort((x,y)=>y.issued.localeCompare(x.issued))[0];
+  const newInv=(S.invoices||[]).filter(i=>i.cid===me&&invData(i).due>0).sort((x,y)=>y.issued.localeCompare(x.issued))[0];
   const fresh=a.os.filter(o=>o.ack&&!o.ackSeen&&o.status==='ordered');
   const newPay=a.ps.filter(p=>p.seen===false);
   const newGift=(S.gifts||[]).filter(g=>g.cid===me&&!g.cel);celebrate=newGift.length>0;
@@ -385,7 +385,7 @@ function home(){
    :`<button class="p w xl" data-go="order" style="margin-bottom:16px">Order eggs</button>`}
   ${showInst?(installEvt?`<div class="card inst"><b>Install the Sunrise Eggs app</b><p class="mute" style="margin:4px 0 10px">It goes with your other apps, and opens with one tap.</p><button class="p w" data-a="install">Install app</button><button class="s w" style="margin-top:8px" data-a="inst">Not now</button></div>`:`<div class="card inst"><b>Install the Sunrise Eggs app</b><ol class="steps"><li>In Chrome, tap the <b>\u22ee</b> menu at the top right.</li><li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li></ol><p class="mute" style="margin:4px 0 10px">It goes with your other apps, and opens with one tap.</p><button class="s w" data-a="inst">Got it</button></div>`):''}
   ${pushCard()}
-  ${newInv&&invData(newInv).due>0?`<div class="card flash"><b>Your ${monthName(newInv.month).split(' ')[0]} invoice is ready</b><p class="mute" style="margin:4px 0 12px">${money(invData(newInv).due)} \u00b7 due by ${longDate(newInv.due)}</p><button class="p w" data-inv="${newInv.id}">View invoice</button></div>`:''}
+  ${newInv?`<div class="card ${newInv.seen?'':'flash'}"><b>${newInv.seen?'Your '+monthName(newInv.month).split(' ')[0]+' invoice':'Your '+monthName(newInv.month).split(' ')[0]+' invoice is ready'}</b><p class="mute" style="margin:4px 0 12px">${money(invData(newInv).due)} \u00b7 due by ${longDate(newInv.due)}</p><button class="p w" data-inv="${newInv.id}">View invoice</button></div>`:''}
   ${balCard(a,c)}
   <div class="helpbox"><span>Questions about your eggs?</span>${msgBtn(c)}</div>`;
 }
@@ -598,7 +598,7 @@ function payA(){
   <div class="card"><h3 style="font-size:19px;margin-bottom:6px">${monthName(im).split(' ')[0]} invoices</h3>
   <p class="mute" style="margin:0 0 10px">For monthly customers. They appear in each customer\u2019s app with a \u201cyour invoice is ready\u201d message.</p>
   ${todo.length?`<button class="p w" data-a="invprev" data-m="${im}">Review ${todo.length} invoice${todo.length>1?'s':''} before sending</button><p class="mute" style="margin:8px 0 0">Nothing is sent until you tap Send on the next screen.</p>`:'<p class="mute" style="margin:0">All monthly customers have been sent this month\u2019s invoice.</p>'}
-  ${sent.length?`<div class="list" style="margin-top:8px">${sent.map(i=>`<div><span>${esc(cn(i.cid))}</span><span class="mute">${esc(i.no)} \u00b7 ${invData(i).due>0?money(invData(i).due)+' due':'paid'}</span></div>`).join('')}</div>`:''}</div>
+  ${sent.length?`<div class="list" style="margin-top:8px">${sent.map(i=>`<div><span style="flex:1">${esc(cn(i.cid))}<div class="mute">${esc(i.no)} \u00b7 ${invData(i).due>0?money(invData(i).due)+' due':'paid'}</div></span><button class="s mini" data-delinv="${i.id}">Remove</button></div>`).join('')}</div><p class="mute" style="margin:8px 0 0">Sent one by mistake? Tap Remove twice. It disappears from their app.</p>`:''}</div>
   <div class="card"><h3 style="font-size:19px;margin-bottom:8px">Record a payment</h3><div class="row"><select id="rcpick" aria-label="Customer"><option value="">Choose a customer\u2026</option>${S.customers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button class="p mini" data-a="rcgo">Next</button></div>
   <p class="mute" style="margin:8px 0 0">For anyone, even if they don\u2019t owe anything yet (paying ahead).</p></div>
   <div class="card"><h3 style="font-size:19px;margin-bottom:6px">Who owes money</h3><div class="list">${owed.map(([c,a])=>`<div><div><b>${esc(c.name)}</b><div class="mute">${a.balance>0?money(a.balance)+' \u00b7 '+(plan(c)==='monthly'?'monthly, due '+nice(monthEnd(t.slice(0,7))):'pay as you go, due now'):'Nothing owing yet'}${a.onOrder?' \u00b7 +'+money(a.onOrder)+' on the way':''}</div></div><button class="s mini" data-rc="${c.id}">Record payment</button></div>`).join('')||'<div class="mute">Everyone is paid up.</div>'}</div>
@@ -736,6 +736,7 @@ document.addEventListener('click',async e=>{
   if(d.copy){try{await navigator.clipboard.writeText(d.copy);toast('Copied')}catch(err){showText(d.copy,'Copy this')}return}
   if(d.link!==undefined){if(!d.link)return toast('Open the app once from its link so links can be made.');try{await navigator.clipboard.writeText(d.link);toast('Link copied. Paste it in a text.')}catch(err){showText(d.link,'Their personal link')}return}
   if(d.deliv)return act('deliver',{id:d.deliv},r=>setTimeout(()=>payPrompt(r.delivered),50));
+  if(d.delinv){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again';return}return act('delinv',{id:d.delinv})}
   if(d.delpay){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again';return}return act('delpay',{id:d.delpay})}
   if(d.ack)return act('ack',{id:d.ack});
   if(d.gift)return act('gift',{id:d.gift});
