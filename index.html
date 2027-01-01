@@ -229,7 +229,7 @@ function acct(cid){
   const onOrder=os.filter(o=>!o.free&&o.status==='ordered').reduce((s,o)=>s+o.dozens*PRICE,0);
   const paid=ps.filter(p=>p.status==='received'&&p.method!=='Tip').reduce((s,p)=>s+p.amount,0);
   const pending=ps.filter(p=>p.status==='pending').reduce((s,p)=>s+p.amount,0);
-  const points=os.filter(o=>!o.free&&String(o.id).charAt(0)!=='h').reduce((s,o)=>s+o.dozens,0)*PPD+(+(S.customers.find(x=>x.id===cid)||{}).startPoints||0),tier=Math.floor(points/GOAL)+1,toward=points%GOAL;
+  const pst=(CFG&&CFG.ps)||'2027-01-01',points=os.filter(o=>!o.free&&String(o.id).charAt(0)!=='h'&&String(o.placed||'').slice(0,10)>=pst).reduce((s,o)=>s+o.dozens,0)*PPD+(+(S.customers.find(x=>x.id===cid)||{}).startPoints||0),tier=Math.floor(points/GOAL)+1,toward=points%GOAL;
   const m=today().slice(0,7);
   return{os,ps,balance:charged-paid,onOrder,pending,points,tier,toward,
     month:os.filter(o=>o.placed.startsWith(m)).reduce((s,o)=>s+o.dozens,0),
